@@ -34,3 +34,13 @@ if (findProperty("pitHistory") == "true") {
         pitest "org.pitest:pitest-history-plugin:0.0.1"
     }
 }
+
+// Experiment branch only: the Gradle plugin has no property for PIT's mutationUnitSize, so the
+// option goes to PIT as an extra argument of the task.
+if (findProperty("pitUnitSize")) {
+    tasks.named("pitest") {
+        argumentProviders.add({
+            ["--mutationUnitSize=${findProperty("pitUnitSize")}".toString()]
+        } as CommandLineArgumentProvider)
+    }
+}

@@ -6,9 +6,10 @@
 
 name: PIT history experiment
 
+# Started by hand only since the unit size experiment: its numbers are in, and a push to the
+# experiment branch should not repeat them.
 on:
-  push:
-    branches: [ "experiment/**" ]
+  workflow_dispatch:
 
 permissions:
   contents: read
