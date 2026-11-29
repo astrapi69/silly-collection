@@ -22,3 +22,18 @@ pitest {
     outputFormats = ["HTML", "XML"]
     timestampedReports = false
 }
+
+// Incremental analysis, only where -PpitHistory=true asks for it: the workflow "Mutation testing"
+// does so for pull requests, which then reuse the results of their own earlier pushes. A push to
+// develop or master runs without it, so the release gate and the badge always come from a full run.
+// Since PIT 1.23.0 the history analysis is a plugin of its own; without it PIT stops with "History
+// has been enabled but no history plugin has been installed/activated". The history lies in
+// build/pitHistory.txt, the default of the Gradle plugin.
+if (findProperty("pitHistory") == "true") {
+    pitest {
+        withHistory = true
+    }
+    dependencies {
+        pitest "org.pitest:pitest-history-plugin:${libs.versions.pitest.history.plugin.version.get()}"
+    }
+}
