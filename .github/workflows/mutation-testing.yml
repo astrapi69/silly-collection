@@ -57,8 +57,23 @@ jobs:
         # v5.0.2 lies in the range of GHSA-chpw-2mqm-95cc (fixed in 6.4.1), which affects only the two-workflow
         # download-and-submit setup; this workflow generates and submits in one job. Do not switch to download-and-submit.
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      # A pull request reuses the PIT results of its own earlier pushes: its first run is a full one and
+      # writes the history, a later run analyses only what changed since (measured on the tag
+      # chapter-07-measurements: 105 seconds for the first run, 14 after one class had changed). The
+      # cache is scoped to the pull request, and a push to develop or master never reads a history,
+      # so the release gate and the badge come from a full run.
+      - name: PIT history of this pull request
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/pitHistory.txt
+          key: pit-history-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
+          restore-keys: |
+            pit-history-pr-${{ github.event.pull_request.number }}-
       - name: Mutation testing (PIT, fails below mutationThreshold in build.gradle)
-        run: ./gradlew pitest
+        env:
+          PIT_HISTORY: ${{ github.event_name == 'pull_request' && '-PpitHistory=true' || '' }}
+        run: ./gradlew pitest $PIT_HISTORY
       - name: Summary of the run
         # also when PIT failed the floor: it writes its report before it checks the threshold
         if: always()
