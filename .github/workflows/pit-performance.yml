@@ -1,7 +1,7 @@
-# Times PIT under several settings (threads, mutators, scope, history, full matrix).
+# Times PIT under several settings (threads, mutators, scope, full matrix).
 # Lives only on an experiment branch and is not meant for develop: the numbers go into
 # a book chapter on the run time of mutation testing. Each job compiles first, then
-# times `./gradlew pitest` alone and keeps the console output and the XML report.
+# times `./gradlew pitest` alone and keeps the console output.
 
 name: PIT performance experiments
 
@@ -20,33 +20,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: threads-1
-            args: "-PpitThreads=1"
-            runs: 1
-          - id: threads-2
-            args: "-PpitThreads=2"
-            runs: 1
-          - id: threads-4
-            args: ""
-            runs: 1
-          - id: threads-8
-            args: "-PpitThreads=8"
-            runs: 1
-          - id: mutators-none
-            args: "-PpitMutators=NONE"
-            runs: 1
-          - id: mutators-defaults
-            args: "-PpitMutators=DEFAULTS"
-            runs: 1
-          - id: scope-list-package
-            args: "-PpitTarget=io.github.astrapi69.collection.list.*"
-            runs: 1
-          - id: full-matrix
-            args: "-PpitMatrix=true"
-            runs: 1
-          - id: history
-            args: "-PpitHistory=true"
-            runs: 2
+          # Each job runs its settings one after the other on the same machine and repeats the whole
+          # sequence, so that the settings can be compared: machines differ more than the settings do.
+          - id: threads
+            settings: "-PpitThreads=1 -PpitThreads=2 -PpitThreads=4 -PpitThreads=8"
+            rounds: 3
+          - id: mutators
+            settings: "-PpitMutators=NONE -PpitMutators=DEFAULTS -PpitMutators=DEFAULTS,STRONGER"
+            rounds: 3
+          - id: scope-and-matrix
+            settings: "-PpitThreads=4 -PpitTarget=io.github.astrapi69.collection.list.* -PpitMatrix=true"
+            rounds: 2
     steps:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,16 +45,19 @@ jobs:
         run: ./gradlew testClasses
       - name: Time PIT
         env:
-          PIT_ARGS: ${{ matrix.args }}
-          PIT_RUNS: ${{ matrix.runs }}
+          PIT_SETTINGS: ${{ matrix.settings }}
+          PIT_ROUNDS: ${{ matrix.rounds }}
         run: |
           set -uo pipefail
           nproc | tee pit-nproc.txt
-          read -r -a extra <<< "${PIT_ARGS}"
-          for run in $(seq 1 "${PIT_RUNS}"); do
-            start=$(date +%s)
-            ./gradlew pitest --rerun "${extra[@]}" 2>&1 | tee "pit-console-${run}.log"
-            echo "exit code $? after $(( $(date +%s) - start )) seconds" | tee "pit-seconds-${run}.txt"
+          read -r -a settings <<< "${PIT_SETTINGS}"
+          : > pit-timings.txt
+          for round in $(seq 1 "${PIT_ROUNDS}"); do
+            for index in "${!settings[@]}"; do
+              start=$(date +%s)
+              ./gradlew pitest --rerun "${settings[$index]}" 2>&1 | tee "pit-console-${round}-${index}.log"
+              echo "round ${round} setting ${settings[$index]} exit $? seconds $(( $(date +%s) - start ))" | tee -a pit-timings.txt
+            done
           done
       - name: Keep the output
         if: always()
@@ -79,7 +66,6 @@ jobs:
           name: ${{ matrix.id }}
           path: |
             pit-console-*.log
-            pit-seconds-*.txt
+            pit-timings.txt
             pit-nproc.txt
-            build/reports/pitest/mutations.xml
           if-no-files-found: warn
