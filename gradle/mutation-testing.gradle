@@ -1,18 +1,27 @@
 pitest {
     junit5PluginVersion = libs.versions.pitest.junit5.plugin.version.get()
     pitestVersion = libs.versions.pitest.version.get()
-    targetClasses = ["io.github.astrapi69.collection.*"]
+    // Experiment branch only: the -P properties below let one workflow time several PIT settings.
+    targetClasses = [(findProperty("pitTarget") ?: "io.github.astrapi69.collection.*").toString()]
     // ModulePathTest compiles consumers against the built jar, not against the classes PIT mutates,
     // and PublishedPomTest reads the generated pom, so neither can notice a mutant; both read system
     // properties that only the test task sets (gradle/testing.gradle, #95)
     excludedTestClasses = ["io.github.astrapi69.collection.ModulePathTest",
                            "io.github.astrapi69.collection.PublishedPomTest"]
-    threads = 4
+    threads = (findProperty("pitThreads") ?: "4") as Integer
     // The mutator set, named so a reader of the score knows it: DEFAULTS is what
     // PIT runs when nothing is said; STRONGER is PIT's group of further mutators on top of
     // DEFAULTS (https://pitest.org/quickstart/mutators/), added in #157 to measure the tests against
     // more changes of the code. The floor stays where it is (build.gradle).
-    mutators = ["DEFAULTS", "STRONGER"]
+    if (findProperty("pitMutators") != "NONE") {
+        mutators = (findProperty("pitMutators") ?: "DEFAULTS,STRONGER").toString().split(",") as List
+    }
+    if (findProperty("pitHistory") == "true") {
+        withHistory = true
+    }
+    if (findProperty("pitMatrix") == "true") {
+        fullMutationMatrix = true
+    }
     // XML is what the summary, mutation-context and badge steps in
     // .github/workflows/mutation-testing.yml read.
     outputFormats = ["HTML", "XML"]
