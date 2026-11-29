@@ -37,10 +37,22 @@ if (findProperty("pitHistory") == "true") {
 
 // Experiment branch only: the Gradle plugin has no property for PIT's mutationUnitSize, so the
 // option goes to PIT as an extra argument of the task.
-if (findProperty("pitUnitSize")) {
+// The value is read while the build is configured and handed over in a class of its own: a closure
+// that asks the script at execution time does not work with the configuration cache.
+class ExtraPitArgument implements CommandLineArgumentProvider {
+    @Input
+    String value
+
+    @Override
+    Iterable<String> asArguments() {
+        return [value]
+    }
+}
+
+def pitUnitSize = findProperty("pitUnitSize")
+if (pitUnitSize) {
+    def unitSizeArgument = new ExtraPitArgument(value: "--mutationUnitSize=${pitUnitSize}".toString())
     tasks.named("pitest") {
-        argumentProviders.add({
-            ["--mutationUnitSize=${findProperty("pitUnitSize")}".toString()]
-        } as CommandLineArgumentProvider)
+        argumentProviders.add(unitSizeArgument)
     }
 }
