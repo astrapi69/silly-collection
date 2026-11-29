@@ -1,0 +1,57 @@
+# Times PIT's incremental analysis: a first run that writes the history, a second run with
+# nothing changed, and a third after one class has changed. Lives only on an experiment
+# branch; the numbers go into a book chapter on the run time of mutation testing.
+# Since PIT 1.23.0 the history analysis is a plugin of its own (pitest-history-plugin),
+# which gradle/mutation-testing.gradle adds when -PpitHistory=true is given.
+
+name: PIT history experiment
+
+on:
+  push:
+    branches: [ "experiment/**" ]
+
+permissions:
+  contents: read
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Java
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          java-version: '25.0.5+8.0.LTS'
+          distribution: 'temurin'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Compile first, so the timing below holds PIT alone
+        run: ./gradlew testClasses
+      - name: Time PIT with history
+        run: |
+          set -uo pipefail
+          nproc | tee pit-nproc.txt
+          : > pit-timings.txt
+          time_pit() {
+            start=$(date +%s)
+            ./gradlew pitest --rerun -PpitHistory=true 2>&1 | tee "pit-console-$1.log"
+            echo "$1 exit $? seconds $(( $(date +%s) - start ))" | tee -a pit-timings.txt
+          }
+          time_pit 1-first-run
+          time_pit 2-nothing-changed
+          # change the bytecode of one class: a new method before its last closing brace
+          python3 -I .github/scripts/add-probe-method.py \
+            src/main/java/io/github/astrapi69/collection/CollectionExtensions.java
+          ./gradlew testClasses
+          time_pit 3-one-class-changed
+      - name: Keep the output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: history
+          path: |
+            pit-console-*.log
+            pit-timings.txt
+            pit-nproc.txt
+          if-no-files-found: warn

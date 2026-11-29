@@ -27,3 +27,10 @@ pitest {
     outputFormats = ["HTML", "XML"]
     timestampedReports = false
 }
+
+// Experiment branch only: since PIT 1.23.0 the history analysis is a plugin of its own
+if (findProperty("pitHistory") == "true") {
+    dependencies {
+        pitest "org.pitest:pitest-history-plugin:0.0.1"
+    }
+}
