@@ -73,7 +73,11 @@ jobs:
       - name: Mutation testing (PIT, fails below mutationThreshold in build.gradle)
         env:
           PIT_HISTORY: ${{ github.event_name == 'pull_request' && '-PpitHistory=true' || '' }}
-        run: ./gradlew pitest $PIT_HISTORY
+        # The output is kept as well: the step "Mutation context" reads from it whether PIT took
+        # results from a history. pipefail, so that tee does not hide a failed PIT.
+        run: |
+          set -o pipefail
+          ./gradlew pitest $PIT_HISTORY 2>&1 | tee "$RUNNER_TEMP/pitest.log"
       - name: Summary of the run
         # also when PIT failed the floor: it writes its report before it checks the threshold
         if: always()
@@ -100,9 +104,17 @@ jobs:
           fi
           curl -fsSL -o /tmp/mutation_context.py \
             https://raw.githubusercontent.com/awesome-references/awesome-well-tested/3d1258db8b54a1ad239229869eec9d57c527991c/scripts/mutation_context.py
+          # A run is incremental when PIT took at least one result from the history. The first run
+          # of a pull request has the history switched on and is still a full one: it reports
+          # "reduced number of mutations by 0".
+          run_type=full
+          if grep -Eq 'Incremental analysis reduced number of mutations by [1-9]' "$RUNNER_TEMP/pitest.log" 2>/dev/null; then
+            run_type=incremental
+          fi
           python3 /tmp/mutation_context.py --pit build/reports/pitest/mutations.xml \
             --tool-version "$(grep -oP '^pitest-version = "\K[^"]+' gradle/libs.versions.toml)" \
             --mutators DEFAULTS,STRONGER --target 'io.github.astrapi69.collection.*' \
+            --run-type "$run_type" \
             --out build/reports/pitest/mutation-context.json
           cat build/reports/pitest/mutation-context.json
       - name: Keep the mutation context
