@@ -49,9 +49,10 @@ def test_weakened_directly():
     rewrite(TEST + "iterator/EnumerationIteratorTest.java", change)
 
 
-def test_weakened_through_helper():
-    # every assertion method of the helper returns at once; the three test classes that call
-    # it (UniqueListTest, SortedListTest, SortedUniqueListTest) stay byte-identical
+def helper_no_longer_calls():
+    # every assertion method of the helper returns at once, so the code under test is no longer
+    # called through it; the three test classes that call the helper (UniqueListTest,
+    # SortedListTest, SortedUniqueListTest) stay byte-identical
     pattern = re.compile(r"(\tstatic void assert\w+\(Function<Collection<String>, List<String>> newList\)\n\t\{\n)")
 
     def change(text):
@@ -62,12 +63,34 @@ def test_weakened_through_helper():
     rewrite(TEST + "list/SubListViewAssertions.java", change)
 
 
+def helper_no_longer_compares():
+    # the helper still calls everything it called before, but its comparisons are gone:
+    # assertEquals, assertTrue, assertFalse and assertArrayEquals become a method that takes
+    # its arguments and does nothing (assertThrows stays). The test classes that call the
+    # helper stay byte-identical. Run 46697381938 showed that the scenario above is noticed
+    # through the coverage; this one keeps the coverage and removes only the assertions.
+    pattern = re.compile(r"\bassert(Equals|True|False|ArrayEquals)\(")
+    anchor = "\tprivate SubListViewAssertions()\n\t{\n\t}\n"
+
+    def change(text):
+        if text.count(anchor) != 1:
+            sys.exit("expected the private constructor once, found %d" % text.count(anchor))
+        found = len(pattern.findall(text))
+        if found < 50:
+            sys.exit("expected at least 50 comparisons, found %d" % found)
+        print("comparisons replaced:", found)
+        return pattern.sub("ignore(", text).replace(
+            anchor, anchor + "\n\tprivate static void ignore(Object... values)\n\t{\n\t}\n")
+    rewrite(TEST + "list/SubListViewAssertions.java", change)
+
+
 SCENARIOS = {
     "control": control,
     "timeout-test-deleted": timeout_test_deleted,
     "test-class-deleted": test_class_deleted,
     "test-weakened-directly": test_weakened_directly,
-    "test-weakened-through-helper": test_weakened_through_helper,
+    "helper-no-longer-calls": helper_no_longer_calls,
+    "helper-no-longer-compares": helper_no_longer_compares,
 }
 
 if len(sys.argv) != 2 or sys.argv[1] not in SCENARIOS:

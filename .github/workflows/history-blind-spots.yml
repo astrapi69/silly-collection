@@ -68,7 +68,7 @@ jobs:
 
           number=0
           for scenario in control timeout-test-deleted test-class-deleted test-weakened-directly \
-                          test-weakened-through-helper; do
+                          helper-no-longer-calls helper-no-longer-compares; do
             number=$(( number + 1 ))
             id="$(printf "%02d" "${number}")-${scenario}"
             restore
