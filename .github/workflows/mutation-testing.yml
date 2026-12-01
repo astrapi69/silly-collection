@@ -62,6 +62,18 @@ jobs:
       # chapter-07-measurements: 105 seconds for the first run, 14 after one class had changed). The
       # cache is scoped to the pull request, and a push to develop or master never reads a history,
       # so the release gate and the badge come from a full run.
+      # What the history does not notice, measured on the branch experiment/history-blind-spots,
+      # commit ee1ec14 (runs 46697381938 and 46699798345, PIT 1.30.1, each scenario as a run with
+      # history against a full run): a helper class of the test tree that still calls the code but no longer compares, while
+      # the test classes that use it are unchanged (17 mutants stayed KILLED that the full run
+      # reported as SURVIVED, 1315 against 1298 of 1347), and an earlier TIMED_OUT, which is kept
+      # after its test class is deleted (1 mutant). PIT decides by the hash of a class, its
+      # superclass and its outer class, so a changed class that the mutated class calls is not
+      # noticed either (measured in astrapi69/mutantenjagd, not here). It did notice a deleted test
+      # class, a test that no longer compares and a helper that no longer calls the code. So the
+      # run of a pull request can report more detected mutants than a full run would, never fewer
+      # in what was measured, and it must not be the input of a check that is to notice single lost
+      # mutants. The full run on develop stays the measure.
       - name: PIT history of this pull request
         if: ${{ github.event_name == 'pull_request' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
