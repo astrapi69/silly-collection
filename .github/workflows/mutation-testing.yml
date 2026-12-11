@@ -57,11 +57,18 @@ jobs:
         # v5.0.2 lies in the range of GHSA-chpw-2mqm-95cc (fixed in 6.4.1), which affects only the two-workflow
         # download-and-submit setup; this workflow generates and submits in one job. Do not switch to download-and-submit.
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-      # A pull request reuses the PIT results of its own earlier pushes: its first run is a full one and
-      # writes the history, a later run analyses only what changed since (measured on the tag
-      # chapter-07-measurements: 105 seconds for the first run, 14 after one class had changed). The
-      # cache is scoped to the pull request, and a push to develop or master never reads a history,
-      # so the release gate and the badge come from a full run.
+      # Every run is a full one, pull requests included. Until 2026-12-11 a pull request reused the PIT
+      # results of its own earlier pushes from a cache (the step "PIT history of this pull request",
+      # last on develop at bae66b9): its first run was a full one and wrote the history, a later run
+      # analysed only what changed since (measured on the tag chapter-07-measurements: 105 seconds for
+      # the first run, 14 after one class had changed; in run 46271802338 80 seconds, then 8 for a
+      # repeat that took every mutant from the history). The maintainer switched it off for two
+      # reasons. The ratchet below compares full runs only, so with the history it skipped every later
+      # run of a pull request, which is where a lost test shows first. And the history misses what is
+      # measured below; a full PIT run here takes 77 to 116 seconds (the five runs on the tag
+      # chapter-08-determinism), a price the ratchet is worth. -PpitHistory=true in
+      # gradle/mutation-testing.gradle still switches it on where a Gradle call asks for it; no step
+      # of this workflow does.
       # What the history does not notice, measured on the branch experiment/history-blind-spots,
       # commit ee1ec14 (runs 46697381938 and 46699798345, PIT 1.30.1, each scenario as a run with
       # history against a full run): a helper class of the test tree that still calls the code but no longer compares, while
@@ -70,26 +77,17 @@ jobs:
       # after its test class is deleted (1 mutant). PIT decides by the hash of a class, its
       # superclass and its outer class, so a changed class that the mutated class calls is not
       # noticed either (measured in astrapi69/mutantenjagd, not here). It did notice a deleted test
-      # class, a test that no longer compares and a helper that no longer calls the code. So the
-      # run of a pull request can report more detected mutants than a full run would, never fewer
+      # class, a test that no longer compares and a helper that no longer calls the code. So a run
+      # with the history can report more detected mutants than a full run would, never fewer
       # in what was measured, and it must not be the input of a check that is to notice single lost
-      # mutants. The full run on develop stays the measure.
-      - name: PIT history of this pull request
-        if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/pitHistory.txt
-          key: pit-history-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
-          restore-keys: |
-            pit-history-pr-${{ github.event.pull_request.number }}-
+      # mutants.
       - name: Mutation testing (PIT, fails below mutationThreshold in build.gradle)
-        env:
-          PIT_HISTORY: ${{ github.event_name == 'pull_request' && '-PpitHistory=true' || '' }}
-        # The output is kept as well: the step "Mutation context" reads from it whether PIT took
-        # results from a history. pipefail, so that tee does not hide a failed PIT.
+        # The output is kept as well: the steps "Ratchet" and "Mutation context" read from it whether
+        # PIT took results from a history, which no run of this workflow asks for any more. pipefail,
+        # so that tee does not hide a failed PIT.
         run: |
           set -o pipefail
-          ./gradlew pitest $PIT_HISTORY 2>&1 | tee "$RUNNER_TEMP/pitest.log"
+          ./gradlew pitest 2>&1 | tee "$RUNNER_TEMP/pitest.log"
       - name: Summary of the run
         # also when PIT failed the floor: it writes its report before it checks the threshold
         if: always()
@@ -106,9 +104,9 @@ jobs:
       # The ratchet, with the Gradle plugin of mutation-ratchet (gradle/libs.versions.toml): the
       # detected mutants of this run must be exactly the lines of mutation-baseline.txt, no fewer
       # and no more. Only a full run is compared: a run that took results from the PIT history can
-      # report mutants as detected that a full run reports as surviving (see above), so a later run
-      # of a pull request, which reads the history, is not checked. The first run of a pull request,
-      # a push to develop or master and a run started by hand are full runs.
+      # report mutants as detected that a full run reports as surviving (see above). Every run of
+      # this workflow is a full one, so every run is checked; the guard keeps a run that took
+      # results from a history from being compared, should a step ever ask for one again.
       - name: Ratchet against mutation-baseline.txt
         id: ratchet
         run: |
@@ -145,9 +143,9 @@ jobs:
           fi
           curl -fsSL -o /tmp/mutation_context.py \
             https://raw.githubusercontent.com/awesome-references/awesome-well-tested/3d1258db8b54a1ad239229869eec9d57c527991c/scripts/mutation_context.py
-          # A run is incremental when PIT took at least one result from the history. The first run
-          # of a pull request has the history switched on and is still a full one: it reports
-          # "reduced number of mutations by 0".
+          # A run is incremental when PIT took at least one result from the history. No step of this
+          # workflow switches the history on any more; a run with the history but nothing to take
+          # from it is still a full one: it reports "reduced number of mutations by 0".
           run_type=full
           if grep -Eq 'Incremental analysis reduced number of mutations by [1-9]' "$RUNNER_TEMP/pitest.log" 2>/dev/null; then
             run_type=incremental

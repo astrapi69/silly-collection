@@ -259,13 +259,14 @@ The CI build runs the tests and the coverage check on every pull request, and th
 `master`, and publishes the mutation score of `develop` as the badge above. A pull request into
 `develop` is merged only when both are green.
 
-A full run of "Mutation testing" also checks a ratchet, with the Gradle plugin of
+Every run of "Mutation testing" also checks a ratchet, with the Gradle plugin of
 [mutation-ratchet](https://github.com/astrapi69/mutation-ratchet): the mutants it detects have to
 be exactly the lines of `mutation-baseline.txt`, so a lost mutant fails the run by name, and so
 does a new detected one until the file lists it. When the check fails, the run keeps the file as it
 would be now as the artifact `mutation-baseline`; a pull request whose change is intended commits
-that file. A run that takes results from the PIT history, a later run of a pull request, is not
-checked.
+that file. Every run is a full one, pull requests included: a run that took results from the PIT
+history could report mutants as detected that a full run reports as surviving, so the workflow
+reads no history.
 
 ## Verifying the release signatures
 
