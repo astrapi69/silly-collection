@@ -65,10 +65,12 @@ jobs:
       # in run 46271802338 80 seconds, then 8 for a repeat that took every mutant from the history).
       # The maintainer switched it off for two reasons. The ratchet below compares full runs only, so
       # with the history it would skip every later run of a pull request that took results from it,
-      # which is where a test lost by a later push shows first. And the history misses what is
-      # measured below. Where Gradle's build cache does not already hold the result, a full PIT run
-      # here takes 77 to 116 seconds (PIT's "Total" in the five runs on the tag
-      # chapter-08-determinism), a price the ratchet is worth. -PpitHistory=true in
+      # which, once an earlier green run had saved the history, includes the run where a test lost
+      # by a later push shows first. And the history misses what is measured below. Gradle's build
+      # cache spares a full PIT run only where a pull request leaves PIT's inputs as the last run on
+      # develop had them, since only runs on develop write it (setup-gradle is read-only on other
+      # branches); every other run is a full PIT run, 77 to 116 seconds here (PIT's "Total" in the
+      # five runs on the tag chapter-08-determinism), a price the ratchet is worth. -PpitHistory=true in
       # gradle/mutation-testing.gradle still switches it on where a Gradle call asks for it; no step
       # of this workflow does.
       # What the history does not notice, measured on the branch experiment/history-blind-spots,
