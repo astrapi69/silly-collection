@@ -103,6 +103,35 @@ jobs:
           name: pitest-report
           path: build/reports/pitest/
           if-no-files-found: ignore
+      # The ratchet, with the Gradle plugin of mutation-ratchet (gradle/libs.versions.toml): the
+      # detected mutants of this run must be exactly the lines of mutation-baseline.txt, no fewer
+      # and no more. Only a full run is compared: a run that took results from the PIT history can
+      # report mutants as detected that a full run reports as surviving (see above), so a later run
+      # of a pull request, which reads the history, is not checked. The first run of a pull request,
+      # a push to develop or master and a run started by hand are full runs.
+      - name: Ratchet against mutation-baseline.txt
+        id: ratchet
+        run: |
+          if grep -Eq 'Incremental analysis reduced number of mutations by [1-9]' "$RUNNER_TEMP/pitest.log"; then
+            echo "The ratchet compares full runs only; this run took results from the PIT history and is not checked." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          ./gradlew mutationRatchetCheck
+      # Nobody has to run PIT locally to accept a new state: when the ratchet fails, the run writes
+      # the file as it would be now and keeps it as the artifact mutation-baseline, to be committed
+      # when the change is intended
+      - name: The baseline file this run would write
+        if: ${{ failure() && steps.ratchet.conclusion == 'failure' }}
+        run: |
+          ./gradlew mutationRatchetUpdate
+          echo "mutation-baseline.txt as this run would write it: $(grep -cv '^#' mutation-baseline.txt) lines"
+      - name: Upload the baseline file this run would write
+        if: ${{ failure() && steps.ratchet.conclusion == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-baseline
+          path: mutation-baseline.txt
       - name: Mutation context (awesome-well-tested docs/mutation-context.md)
         # The context that makes the score comparable: tool and version, mutator set,
         # scope, the full result breakdown, the tool's score and the strict score. The

@@ -16,6 +16,7 @@ plugins {
     alias(libs.plugins.spotless.plugin.gradle)
     alias(libs.plugins.versionCatalogUpdate)
     alias(libs.plugins.pitest.gradle.plugin)
+    alias(libs.plugins.mutation.ratchet.gradle.plugin)
 }
 
 group = "$groupPackage" as Object
