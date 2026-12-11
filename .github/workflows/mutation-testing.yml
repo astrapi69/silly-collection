@@ -60,12 +60,14 @@ jobs:
       # Every run is a full one, pull requests included. Until 2026-12-11 a pull request reused the PIT
       # results of its own earlier pushes from a cache (the step "PIT history of this pull request",
       # last on develop at bae66b9): its first run was a full one and wrote the history, a later run
-      # analysed only what changed since (measured on the tag chapter-07-measurements: 105 seconds for
-      # the first run, 14 after one class had changed; in run 46271802338 80 seconds, then 8 for a
-      # repeat that took every mutant from the history). The maintainer switched it off for two
-      # reasons. The ratchet below compares full runs only, so with the history it skipped every later
-      # run of a pull request, which is where a lost test shows first. And the history misses what is
-      # measured below; a full PIT run here takes 77 to 116 seconds (the five runs on the tag
+      # analysed only what changed since (PIT's "Total" line: on the tag chapter-07-measurements 102
+      # seconds for the first run and 12 after one class had changed, the whole Gradle call 105 and 14;
+      # in run 46271802338 80 seconds, then 8 for a repeat that took every mutant from the history).
+      # The maintainer switched it off for two reasons. The ratchet below compares full runs only, so
+      # with the history it would skip every later run of a pull request that took results from it,
+      # which is where a test lost by a later push shows first. And the history misses what is
+      # measured below. Where Gradle's build cache does not already hold the result, a full PIT run
+      # here takes 77 to 116 seconds (PIT's "Total" in the five runs on the tag
       # chapter-08-determinism), a price the ratchet is worth. -PpitHistory=true in
       # gradle/mutation-testing.gradle still switches it on where a Gradle call asks for it; no step
       # of this workflow does.
