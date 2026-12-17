@@ -134,6 +134,100 @@ jobs:
         with:
           name: mutation-baseline
           path: mutation-baseline.txt
+      # Experiment for chapter 8 of the book, on this branch only and not to be merged: the Gradle
+      # plugin of mutation-ratchet 1.3.0 and the script of the same release (tag v1.3.0, 73b13e8) on
+      # the same report, in three strict and two lenient cases, and the files each would write
+      - name: The plugin and the script on the same report
+        if: ${{ !cancelled() }}
+        run: |
+          # no -e: the cases are meant to fail, and each exit code is read
+          set +e
+          set -uo pipefail
+          script="$RUNNER_TEMP/mutation-ratchet.py"
+          curl -fsSL -o "$script" \
+            https://raw.githubusercontent.com/astrapi69/mutation-ratchet/73b13e8e7999ef593ebf4256f7496010f63b0521/mutation-ratchet.py
+          sha256sum "$script"
+          report=build/reports/pitest/mutations.xml
+          committed="$RUNNER_TEMP/committed.txt"
+          cp mutation-baseline.txt "$committed"
+          cp build.gradle "$RUNNER_TEMP/build.gradle"
+          out="$RUNNER_TEMP/compare"
+          mkdir -p "$out"
+          # the lines of the comparison, without the rewrite hint, which names each tool's own call
+          ratchet_lines() {
+            grep -E '^(report: |mutation-baseline.txt: |no longer detected: |gone from the report: |new and detected, not in the file: |ratchet: )' "$1" \
+              | grep -v '^ratchet: if this is the intended state' || true
+          }
+          # $1 the case, $2 the strictness: the plugin takes it from build.gradle, the script after the file
+          run_case() {
+            local name="$1" strictness="$2" p s
+            cp "$RUNNER_TEMP/build.gradle" build.gradle
+            if [ "$strictness" = lenient ]; then
+              printf '\nmutationRatchet {\n    strictness = %s\n}\n' "'lenient'" >> build.gradle
+            fi
+            ./gradlew mutationRatchetCheck --warning-mode all > "$out/$name-plugin.log" 2>&1; p=$?
+            python3 -I "$script" check "$report" mutation-baseline.txt "$strictness" > "$out/$name-script.log" 2>&1; s=$?
+            ratchet_lines "$out/$name-plugin.log" > "$out/$name-plugin.lines"
+            ratchet_lines "$out/$name-script.log" > "$out/$name-script.lines"
+            echo "case $name ($strictness): plugin exit $p, script exit $s"
+            if cmp -s "$out/$name-plugin.lines" "$out/$name-script.lines"; then
+              echo "case $name: the same $(wc -l < "$out/$name-plugin.lines") lines of the comparison"
+            else
+              echo "case $name: the lines of the comparison differ"
+              diff "$out/$name-plugin.lines" "$out/$name-script.lines" | head -n 10
+            fi
+            echo "case $name: $(grep -ci 'deprecat' "$out/$name-plugin.log") lines of the plugin's log name a deprecation"
+            cat "$out/$name-plugin.lines"
+          }
+          removed="$(grep -v -E '^#|^$' "$committed" | head -n 1)"
+          survivor='io.github.astrapi69.collection.CollectionExtensions | containsAtLeastOne | ConditionalsBoundaryMutator | changed conditional boundary'
+          # 1: the file as committed
+          cp "$committed" mutation-baseline.txt
+          run_case committed strict
+          # 2: the first detected mutant of the file taken out, so the run detects one the file does not list
+          awk -v r="$removed" '!done && $0 == r { done = 1; next } { print }' "$committed" > mutation-baseline.txt
+          run_case one-line-removed strict
+          # 4: the same file, lenient: a new detected mutant does not fail
+          run_case one-line-removed-lenient lenient
+          # 3: a surviving mutant added to the file, so the file lists one the run does not detect
+          cp "$committed" mutation-baseline.txt
+          echo "$survivor" >> mutation-baseline.txt
+          run_case survivor-added strict
+          # 5: the same file, lenient: a mutant that is no longer detected fails
+          run_case survivor-added-lenient lenient
+          cp "$RUNNER_TEMP/build.gradle" build.gradle
+          # the file each would write from the report
+          cp "$committed" mutation-baseline.txt
+          ./gradlew mutationRatchetUpdate > "$out/update-plugin.log" 2>&1; echo "plugin update exit $?"
+          cp mutation-baseline.txt "$out/plugin-written.txt"
+          python3 -I "$script" update "$report" "$out/script-written.txt" > "$out/update-script.log" 2>&1; echo "script update exit $?"
+          cp "$committed" "$out/committed.txt"
+          if cmp -s "$out/plugin-written.txt" "$out/script-written.txt"; then
+            echo "plugin-written and script-written: byte-identical"
+          else
+            echo "plugin-written and script-written differ"
+            diff "$out/plugin-written.txt" "$out/script-written.txt" | head -n 6
+            if cmp -s <(grep -v '^#' "$out/plugin-written.txt") <(grep -v '^#' "$out/script-written.txt"); then
+              echo "plugin-written and script-written: the lines that are not comments are byte-identical"
+            fi
+          fi
+          for f in plugin-written script-written; do
+            echo "$f: $(grep -c '^#' "$out/$f.txt") comment lines, $(grep -cv -E '^#|^$' "$out/$f.txt") mutant lines"
+            if cmp -s <(grep -v -E '^#|^$' "$out/$f.txt" | LC_ALL=C sort) <(grep -v -E '^#|^$' "$committed" | LC_ALL=C sort); then
+              echo "$f: its mutant lines, sorted, are those of the committed file"
+            else
+              echo "$f: its mutant lines differ from those of the committed file"
+            fi
+          done
+          echo "committed: $(grep -c '^#' "$committed") comment lines, $(grep -cv -E '^#|^$' "$committed") mutant lines"
+          head -n 4 "$out/plugin-written.txt"
+          sha256sum "$committed" "$out/plugin-written.txt" "$out/script-written.txt"
+      - name: Keep the comparison
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-vs-script
+          path: ${{ runner.temp }}/compare/
       - name: Mutation context (awesome-well-tested docs/mutation-context.md)
         # The context that makes the score comparable: tool and version, mutator set,
         # scope, the full result breakdown, the tool's score and the strict score. The
