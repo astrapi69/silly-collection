@@ -30,6 +30,7 @@ jobs:
         run: |
           nproc | tee pit-nproc.txt
           lscpu | tee pit-lscpu.txt
+          bash .github/scripts/record-machine.sh
       - name: Compile first, so the timing below holds PIT alone
         run: ./gradlew testClasses
       - name: Time PIT
@@ -53,4 +54,5 @@ jobs:
             pit-timings.txt
             pit-nproc.txt
             pit-lscpu.txt
+            pit-machine.txt
           if-no-files-found: warn

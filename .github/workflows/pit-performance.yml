@@ -42,6 +42,8 @@ jobs:
           distribution: 'temurin'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: The machine of this measurement
+        run: bash .github/scripts/record-machine.sh
       - name: Compile first, so the timing below holds PIT alone
         run: ./gradlew testClasses
       - name: Time PIT
@@ -69,4 +71,5 @@ jobs:
             pit-console-*.log
             pit-timings.txt
             pit-nproc.txt
+            pit-machine.txt
           if-no-files-found: warn
